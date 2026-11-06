@@ -29,6 +29,10 @@
           <v-btn color="info" variant="tonal" prepend-icon="mdi-cloud-sync" :loading="refreshingStatus" :disabled="!invoice.cdc" @click="refreshStatus">Consultar estado</v-btn>
           <v-btn color="success" variant="tonal" prepend-icon="mdi-file-xml-box" :disabled="!invoice.xmlPath" @click="descargar('xml')">XML</v-btn>
           <v-btn color="error" variant="tonal" prepend-icon="mdi-file-pdf-box" :disabled="!invoice.kudePath" @click="descargar('pdf')">PDF (KUDE)</v-btn>
+          <v-btn v-if="elegible.regenerarPdf.ok" color="error" variant="text" prepend-icon="mdi-file-refresh" :loading="regenerandoPdf" @click="regenerarPdf">
+            Regenerar PDF
+            <v-tooltip activator="parent" max-width="320">Vuelve a armar el PDF con la plantilla actual y reemplaza al anterior. No cambia el documento en SET.</v-tooltip>
+          </v-btn>
           <v-btn v-if="elegible.reintento.ok" color="warning" variant="tonal" prepend-icon="mdi-reload" :loading="reintentando" @click="dialogoReintento = true">Reintentar emisión</v-btn>
           <v-btn v-if="elegible.cancelacion.ok" color="deep-orange" variant="tonal" prepend-icon="mdi-cancel" @click="abrirEvento('cancelacion')">
             Cancelar en SET
@@ -279,6 +283,7 @@ export default {
     const noEncontrada = ref(false);
     const refreshingStatus = ref(false);
     const reintentando = ref(false);
+    const regenerandoPdf = ref(false);
     const eliminando = ref(false);
     const enviandoEvento = ref(false);
     const dialogoEvento = ref(false);
@@ -316,7 +321,8 @@ export default {
           ? { ok: true, texto: `Se puede cancelar en SET durante ${restantes < 1 ? Math.round(restantes * 60) + ' min' : Math.floor(restantes) + ' h'} más (plazo de ${limite} h desde la aprobación).` }
           : { ok: false, texto: `Plazo de cancelación vencido (${limite} h). Para anularlo corresponde una Nota de Crédito.` };
       }
-      return { reintento, cancelacion, eliminacion };
+      const regenerarPdf = { ok: Boolean(enSet) };
+      return { reintento, cancelacion, eliminacion, regenerarPdf };
     });
 
     const hintEvento = computed(() => nuevoEvento.value.tipoEvento === 'cancelacion' ? elegible.value.cancelacion.texto : '');
@@ -403,6 +409,20 @@ export default {
       }
     };
 
+    const regenerarPdf = async () => {
+      regenerandoPdf.value = true;
+      try {
+        const { data } = await axios.post(`/api/invoices/${route.params.id}/regenerar-pdf`);
+        notificar.exito(data.message || 'PDF regenerado');
+        await cargarTodo();
+      } catch (error) {
+        notificar.error(`No se pudo regenerar el PDF: ${mensajeDeError(error)}`);
+        await cargarTodo();
+      } finally {
+        regenerandoPdf.value = false;
+      }
+    };
+
     const reintentar = async () => {
       reintentando.value = true;
       try {
@@ -472,11 +492,11 @@ export default {
 
     return {
       router, invoice, logs, eventos, cargando, noEncontrada, estado, moneda, tipoCambio, fechaEmision, items, documentoAsociado, elegible,
-      refreshingStatus, reintentando, eliminando, enviandoEvento,
+      refreshingStatus, reintentando, regenerandoPdf, eliminando, enviandoEvento,
       dialogoEvento, dialogoReintento, dialogoEliminar, dialogoDetalle, detalleLog, formEvento, nuevoEvento, tiposEvento: TIPOS_EVENTO, hintEvento,
       logHeaders, eventoHeaders, getTipoEventoColor, getTipoEventoNombre, getEstadoEventoColor, getLogStatusColor, requerido, minimo5,
       formatMonto, formatNumero, formatFechaHora, hace, estadoInfo, procesoInfo, cdcAgrupado, URL_CONSULTA_SIFEN,
-      copiar, descargar, refreshStatus, reintentar, eliminar, abrirEvento, enviarEvento, verDetalle
+      copiar, descargar, refreshStatus, regenerarPdf, reintentar, eliminar, abrirEvento, enviarEvento, verDetalle
     };
   }
 };
