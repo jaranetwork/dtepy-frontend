@@ -89,6 +89,12 @@
               <v-tooltip activator="parent" location="bottom">Pregunta a SET el estado de los documentos que no están en estado final</v-tooltip>
             </v-btn>
 
+            <v-btn size="small" variant="flat" color="secondary" prepend-icon="mdi-file-refresh" :disabled="!!ejecutando || elegibles.regenerarPdf === 0" :loading="ejecutando === 'pdf'" @click="confirmar('pdf')">
+              Regenerar PDF
+              <v-chip v-if="elegibles.regenerarPdf" size="x-small" class="ml-1" variant="flat">{{ elegibles.regenerarPdf }}</v-chip>
+              <v-tooltip activator="parent" location="bottom">Vuelve a armar el PDF con la plantilla actual. No cambia el documento en SET</v-tooltip>
+            </v-btn>
+
             <v-btn size="small" variant="flat" color="warning" prepend-icon="mdi-reload" :disabled="!!ejecutando || elegibles.reintento === 0" :loading="ejecutando === 'retry'" @click="confirmar('retry')">
               Reintentar
               <v-chip v-if="elegibles.reintento" size="x-small" class="ml-1" variant="flat">{{ elegibles.reintento }}</v-chip>
@@ -183,6 +189,7 @@
                 <v-divider></v-divider>
                 <v-list-item prepend-icon="mdi-file-xml-box" title="Descargar XML" :disabled="!item.tieneXml" @click="descargarUno(item, 'xml')"></v-list-item>
                 <v-list-item prepend-icon="mdi-file-pdf-box" title="Descargar PDF" :disabled="!item.tienePdf" @click="descargarUno(item, 'pdf')"></v-list-item>
+                <v-list-item prepend-icon="mdi-file-refresh" title="Regenerar PDF" :subtitle="item.elegibilidad?.regenerarPdf?.ok ? '' : item.elegibilidad?.regenerarPdf?.motivo" :disabled="!item.elegibilidad?.regenerarPdf?.ok" @click="confirmar('pdf', [item._id])"></v-list-item>
                 <v-divider></v-divider>
                 <v-list-item prepend-icon="mdi-cloud-sync" title="Consultar estado en SET" :disabled="!item.cdc" @click="consultarEstadoUno(item)"></v-list-item>
                 <v-list-item prepend-icon="mdi-reload" title="Reintentar emisión" :subtitle="item.elegibilidad?.reintento?.ok ? '' : item.elegibilidad?.reintento?.motivo" :disabled="!item.elegibilidad?.reintento?.ok" @click="confirmar('retry', [item._id])"></v-list-item>
@@ -444,7 +451,8 @@ export default {
     const elegibles = computed(() => ({
       reintento: seleccionados.value.filter(i => i.elegibilidad?.reintento?.ok).length,
       cancelacion: seleccionados.value.filter(i => i.elegibilidad?.cancelacion?.ok).length,
-      eliminacion: seleccionados.value.filter(i => i.elegibilidad?.eliminacion?.ok).length
+      eliminacion: seleccionados.value.filter(i => i.elegibilidad?.eliminacion?.ok).length,
+      regenerarPdf: seleccionados.value.filter(i => i.elegibilidad?.regenerarPdf?.ok).length
     }));
 
     const plazoTexto = (item) => {
@@ -528,6 +536,8 @@ export default {
     const dialogo = reactive({ visible: false, accion: null, titulo: '', texto: '', boton: '', color: 'primary', icono: '', motivo: '', confirmacion: '', elegibles: [], correlativos: [], omitidos: [] });
 
     const DEFINICIONES = {
+      pdf: { titulo: 'Regenerar PDF', boton: 'Regenerar', color: 'secondary', icono: 'mdi-file-refresh', clave: 'regenerarPdf',
+        texto: 'Se vuelve a armar el PDF (KUDE) de cada documento con la plantilla actual y reemplaza al anterior. No se firma ni se envía nada a SET, y no se avisa al cliente. Máximo 50 por vez.' },
       retry: { titulo: 'Reintentar emisión', boton: 'Reintentar', color: 'warning', icono: 'mdi-reload', clave: 'reintento',
         texto: 'Se vuelve a generar y firmar cada documento con los datos guardados y se envía a SET por el canal configurado. Conservan su numeración.' },
       cancel: { titulo: 'Cancelar en SET', boton: 'Cancelar documentos', color: 'deep-orange', icono: 'mdi-cancel', clave: 'cancelacion',
@@ -557,6 +567,7 @@ export default {
       try {
         let data;
         if (accion === 'retry') ({ data } = await axios.post('/api/invoices/bulk/retry', { ids: dialogo.elegibles }));
+        else if (accion === 'pdf') ({ data } = await axios.post('/api/invoices/bulk/regenerar-pdf', { ids: dialogo.elegibles }));
         else if (accion === 'delete') ({ data } = await axios.post('/api/invoices/bulk/delete', { ids: dialogo.elegibles }));
         else if (accion === 'cancel') ({ data } = await axios.post('/api/eventos/bulk/cancelar', { ids: dialogo.elegibles, descripcion: dialogo.motivo.trim() }));
         dialogo.visible = false;
